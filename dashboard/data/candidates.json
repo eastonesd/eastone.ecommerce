@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-30T23:56:34.816Z",
+  "updated_at": "2026-12-01T04:19:01.867Z",
   "pool_size": 2,
   "top": [
     {
@@ -16,8 +16,8 @@
       "keyword": "保護貼",
       "link": "https://s.shopee.tw/4qH5tkNNNz",
       "manual": true,
-      "expected_commission": 0.5,
-      "score": 0.39
+      "expected_commission": 0.51,
+      "score": 0.3901
     },
     {
       "item_id": "q-2LZl2tIlgv",
