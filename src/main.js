@@ -1,5 +1,7 @@
 /**
- * node src/main.js select | post | sync | run
+ * node src/main.js select | post | sync | engage | patrol | run
+ *   sync   ＝同步成效＋自動回覆自己貼文的留言
+ *   patrol ＝立刻巡邏一次（平常 run 會每 20 小時自動巡一次）
  *
  * 模式由金鑰自動決定（見 config.js detectModes）：
  *   有蝦皮 API → 自動選品；沒有 → 用 queue.yaml 手動佇列
@@ -13,6 +15,7 @@ import { pick, rank } from "./selector.js";
 import { writePost, writeReply } from "./copywriter.js";
 import { ShopeeApi, QueueSource, DemoSource } from "./shopee.js";
 import { Threads } from "./threads.js";
+import { replyToComments, patrol } from "./engage.js";
 
 const iso = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -140,6 +143,15 @@ export function attribute(posts, convs) {
   }
 }
 
+/** 互動功能出錯不能拖垮發文 */
+async function safely(name, fn) {
+  try {
+    await fn();
+  } catch (e) {
+    console.log(`[${name}] 失敗：${e.message}`);
+  }
+}
+
 async function main() {
   const cmd = process.argv[2] || "run";
   const cfg = loadConfig();
@@ -157,10 +169,16 @@ async function main() {
     for (const p of await select(cfg, source, store.load("posts")))
       console.log(`  ${p.score.toFixed(3)}  NT$${p.expected_commission}/篇  ${p.name}`);
   } else if (cmd === "post") await post(cfg, modes, source, threads);
-  else if (cmd === "sync") await sync(cfg, modes, source, threads);
+  else if (cmd === "sync") {
+    await sync(cfg, modes, source, threads);
+    await safely("engage", () => replyToComments(cfg, modes, threads));
+  } else if (cmd === "engage") await replyToComments(cfg, modes, threads);
+  else if (cmd === "patrol") await patrol(cfg, threads, loadQueue(), { force: true });
   else {
     await sync(cfg, modes, source, threads);
     await post(cfg, modes, source, threads);
+    await safely("engage", () => replyToComments(cfg, modes, threads));
+    await safely("patrol", () => patrol(cfg, threads, loadQueue()));
     await sync(cfg, modes, source, threads);
   }
 

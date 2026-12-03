@@ -1,6 +1,7 @@
 /**
- * Threads Graph API：發文、在「自己的貼文」下留言、抓成效、延長 token。
- * 刻意不支援到別人貼文底下留言 —— 那是垃圾訊息行為，會被限流或停權。
+ * Threads Graph API：發文、在「自己的貼文」下留言與回覆留言、抓成效、關鍵字搜尋、延長 token。
+ * 刻意不支援「自動到別人貼文底下留言」—— 那是垃圾訊息行為，會被限流或停權。
+ * 巡邏只負責找貼文、擬草稿，由主人親手去留言（見 src/engage.js）。
  */
 const BASE = "https://graph.threads.net/v1.0";
 const METRICS = "views,likes,replies,reposts,quotes";
@@ -42,6 +43,21 @@ export class Threads {
       if (i === 59) throw new Error("Threads 影片處理逾時");
     }
     return (await this.#req("POST", `${this.userId}/threads_publish`, { creation_id })).id;
+  }
+
+  /** 某篇貼文底下的所有留言（含巢狀）。需要 threads_read_replies 權限 */
+  async conversation(id) {
+    const fields = "id,text,username,timestamp,is_reply_owned_by_me,replied_to";
+    const { data = [] } = await this.#req("GET", `${id}/conversation`, { fields, reverse: "false" });
+    return data;
+  }
+
+  /** 關鍵字搜尋公開貼文。需要 threads_keyword_search；審核通過前只搜得到自己的貼文 */
+  async search(q, { since, limit = 25 } = {}) {
+    const fields = "id,text,permalink,timestamp,username,has_replies,is_reply";
+    const params = { q, search_type: "RECENT", limit, fields, ...(since && { since }) };
+    const { data = [] } = await this.#req("GET", "keyword_search", params);
+    return data;
   }
 
   async username() {

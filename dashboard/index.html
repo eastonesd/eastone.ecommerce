@@ -121,6 +121,14 @@ a{color:inherit}
     </tr></thead><tbody></tbody></table></div>
   </section>
 
+  <section class="card" id="engage-card" style="margin-bottom:12px;display:none">
+    <h2>巡邏草稿 <span class="sub" id="patrol-sub"></span></h2>
+    <p class="hint" id="patrol-note">機器人每天巡一次相關關鍵字，挑出值得回的貼文並擬好留言。按「複製並開啟」，到貼文底下貼上就完成；機器人不會自己去別人那裡留言。</p>
+    <div class="drafts" id="patrol"></div>
+    <h2 style="margin-top:18px">自動回覆紀錄 <span class="sub" id="engage-sub"></span></h2>
+    <div class="tbl"><table id="replies"><thead><tr><th>時間</th><th>貼文</th><th>對方留言</th><th>我們的回覆</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
   <section class="card">
     <h2>候選商品池 <span class="sub" id="pool"></span></h2>
     <div class="tbl"><table id="cands"><thead><tr>
@@ -146,6 +154,7 @@ async function load(){
   if(!meta || !(meta.total_posts || meta.total_drafts)){ base = "data/demo/"; meta = await getJSON(base + "meta.json"); $("#banner").style.display = "block"; }
   const [posts, convs, cands, drafts] = await Promise.all(["posts","conversions","candidates","drafts"].map(f => getJSON(base + f + ".json")));
   renderDrafts(drafts || []);
+  if(base === "data/") renderEngage(await getJSON("data/patrol.json"), await getJSON("data/engage.json"));
   render(meta || {}, posts || [], convs || [], cands || {top:[]});
 }
 
@@ -183,6 +192,52 @@ function renderDrafts(drafts){
       const d = store.get("drafts-done"); d[card.dataset.id] = !d[card.dataset.id]; store.set("drafts-done", d); renderDrafts(drafts);
     }
   };
+}
+
+const PATROL_NOTE = {
+  not_approved: "巡邏已在運作，但 Meta 還沒核准「關鍵字搜尋」權限，目前只搜得到自己的貼文。審核通過後，草稿就會自動出現在這裡。",
+  no_permission: "權杖還沒有「關鍵字搜尋」權限：請先到授權頁重新授權一次。",
+  no_results: "最近 48 小時沒有搜到相關的新貼文，明天再巡。",
+};
+const REPLY_NOTE = { no_permission: "權杖缺少「讀取留言」權限，請到授權頁重新授權一次", no_ai: "沒有設定 AI 金鑰，自動回覆暫停" };
+const hm = iso => { const d = new Date(iso); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
+
+function renderEngage(patrol, engage){
+  if(!patrol && !engage) return;
+  $("#engage-card").style.display = "block";
+  const items = patrol?.items || [];
+  const done = store.get("patrol-done");
+  if(patrol) $("#patrol-sub").textContent = `${hm(patrol.updated_at)} 巡邏・${items.filter(i => !done[i.id]).length} 則待留言`;
+  if(PATROL_NOTE[patrol?.status]) $("#patrol-note").textContent = PATROL_NOTE[patrol.status];
+  $("#patrol").innerHTML = items.map(i => `
+    <div class="draft ${done[i.id] ? "done" : ""}" data-id="${esc(i.id)}">
+      <div class="row"><span class="pill">${esc(i.keyword)}</span><span class="sub">@${esc(i.username)}・${hm(i.timestamp)}</span></div>
+      <div class="lbl">對方的貼文</div><pre>${esc(i.text)}</pre>
+      <div class="lbl">建議留言（可以先改一改再貼）</div><pre data-k="draft">${esc(i.draft)}</pre>
+      <div class="row">
+        <button class="btn primary" data-go="${esc(i.permalink)}">複製並開啟貼文</button>
+        <button class="btn" data-done>${done[i.id] ? "改回未留言" : "已留言"}</button>
+      </div>
+    </div>`).join("");
+  $("#patrol").onclick = async e => {
+    const card = e.target.closest(".draft"); if(!card) return;
+    if(e.target.dataset.go){
+      try{ await navigator.clipboard.writeText(card.querySelector('pre[data-k="draft"]').textContent); }catch{}
+      window.open(e.target.dataset.go, "_blank", "noopener");
+      const d = store.get("patrol-done"); d[card.dataset.id] = true; store.set("patrol-done", d); renderEngage(patrol, engage);
+    }
+    if("done" in e.target.dataset){
+      const d = store.get("patrol-done"); d[card.dataset.id] = !d[card.dataset.id]; store.set("patrol-done", d); renderEngage(patrol, engage);
+    }
+  };
+  const log = (engage?.log || []).filter(l => l.status === "replied" || l.status === "draft").slice(-20).reverse();
+  $("#engage-sub").textContent = REPLY_NOTE[engage?.status?.replies] || `自己貼文底下的留言，機器人會自動回覆（最近 ${log.length} 則）`;
+  $("#replies tbody").innerHTML = log.length ? log.map(l => `<tr>
+      <td>${hm(l.at)}</td>
+      <td>${l.permalink ? `<a href="${esc(l.permalink)}" target="_blank" rel="noopener">${esc(l.post_name.slice(0,14))}</a>` : esc(l.post_name.slice(0,14))}</td>
+      <td style="white-space:normal;min-width:160px">@${esc(l.username)}：${esc(l.comment)}</td>
+      <td style="white-space:normal;min-width:200px">${esc(l.reply)}${l.status === "draft" ? ' <span class="pill">草稿</span>' : ""}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="sub">還沒有新的留言需要回覆</td></tr>`;
 }
 
 function render(meta, posts, convs, cands){

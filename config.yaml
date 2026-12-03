@@ -32,6 +32,16 @@ posting:
   hashtags: ["好物推薦", "蝦皮好物"]
   max_chars: 480              # Threads 上限 500
 
+engage:
+  auto_reply: true            # 自動回覆「自己貼文底下」的留言（需要 threads_read_replies）
+  reply_window_days: 14       # 只回最近 14 天的貼文
+  max_replies_per_run: 5      # 每次最多回幾則，回覆間隔隨機 15～45 秒
+  patrol: true                # 巡邏：找別人的相關貼文、擬留言草稿，由你親手去留言（不會自動發）
+  patrol_every_hours: 20      # 大約一天巡一次
+  patrol_max_keywords: 6      # 每次最多搜幾個關鍵字（自動取佇列與近期貼文的關鍵字）
+  patrol_max_drafts: 8        # 每次最多擬幾則草稿
+  patrol_keywords: []         # 想額外巡的關鍵字，例如 [失眠, 手機殼推薦]
+
 copywriter:
   provider: claude            # claude | template（沒有金鑰會自動退回 template）
   model: claude-haiku-5-5

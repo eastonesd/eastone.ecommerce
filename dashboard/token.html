@@ -53,7 +53,7 @@ ol{padding-left:20px;margin:8px 0}
   <section class="card" id="err" hidden><p id="errmsg"></p></section>
 </main>
 <script>
-const SCOPES = "threads_basic,threads_content_publish,threads_manage_replies,threads_manage_insights";
+const SCOPES = "threads_basic,threads_content_publish,threads_manage_replies,threads_read_replies,threads_manage_insights,threads_keyword_search";
 const redirect = location.origin + location.pathname;
 const $ = id => document.getElementById(id);
 $("redirect").textContent = redirect;

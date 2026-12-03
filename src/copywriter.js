@@ -67,6 +67,11 @@ export async function writePost(p, cfg) {
 export const writeReply = (link) => `🔗 商品連結在這：${link}`;
 
 async function claude(p, cw) {
+  return askClaude(prompt(p, cw.tone), cw.model, 400);
+}
+
+/** 共用：丟一段 prompt 給 Claude，回傳純文字 */
+export async function askClaude(text, model, maxTokens = 400) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -74,11 +79,7 @@ async function claude(p, cw) {
       "anthropic-version": "2023-06-01",
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      model: cw.model,
-      max_tokens: 400,
-      messages: [{ role: "user", content: prompt(p, cw.tone) }],
-    }),
+    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "user", content: text }] }),
   });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()).content.map((b) => b.text || "").join("").trim();

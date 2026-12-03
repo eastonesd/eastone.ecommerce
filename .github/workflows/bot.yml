@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       cmd:
-        description: "select / post / sync / run"
+        description: "select / post / sync / engage / patrol / run"
         default: run
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
           INPUT_CMD: ${{ github.event.inputs.cmd }}
         run: |
           CMD="$INPUT_CMD"
-          case "$CMD" in ""|select|post|sync|run) ;; *) echo "未知指令 $CMD"; exit 1;; esac
+          case "$CMD" in ""|select|post|sync|engage|patrol|run) ;; *) echo "未知指令 $CMD"; exit 1;; esac
           if [ -z "$CMD" ]; then
             if [ "${{ github.event.schedule }}" = "37 */6 * * *" ]; then CMD=sync; else CMD=run; fi
           fi
