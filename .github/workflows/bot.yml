@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # 排隊中的執行也要拿最新資料，避免存檔時互相衝突
       - uses: actions/setup-node@v4
         with:
           node-version: 22
