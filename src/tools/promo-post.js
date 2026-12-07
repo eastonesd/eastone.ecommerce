@@ -12,6 +12,8 @@ import { Threads } from "../threads.js";
 import * as store from "../storage.js";
 
 const [arg, flag] = process.argv.slice(2);
+import { loadConfig } from "../config.js";
+if (loadConfig().posting?.paused && flag !== "--dry") { console.log("發文暫停中（config.yaml 的 posting.paused），帶貨片不發"); process.exit(0); }
 // --due：挑一則已核准、發布時間已到、還沒發過的發布包（排程用，每次最多發一則）
 let file = arg;
 if (arg === "--due") {

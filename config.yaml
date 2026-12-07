@@ -26,6 +26,7 @@ profit:
     discount: 0.10
 
 posting:
+  paused: true                # 暫停發文（含帶貨片）：115/12/07 主人要求，準備大升級；恢復改成 false
   posts_per_run: 2            # 每次執行最多發幾篇（避免洗版）
   link_in_reply: true         # 連結放第一則留言，主文保持乾淨
   disclosure: ""               # 主文最後一行的揭露文字；留空 = 不加

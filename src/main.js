@@ -56,6 +56,7 @@ export async function select(cfg, source, history) {
 
 // ── 發文 / 草稿 ──────────────────────────────────────
 export async function post(cfg, modes, source, threads) {
+  if (cfg.posting.paused) return console.log("[post] 發文暫停中（config.yaml 的 posting.paused），這次不發");
   const posts = store.load("posts");
   const drafts = store.load("drafts");
   const picked = await select(cfg, source, [...posts, ...drafts.map((d) => ({ ...d, posted_at: d.created_at }))]);
