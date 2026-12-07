@@ -51,6 +51,20 @@ export class Threads {
     return (await this.#req("POST", `${this.userId}/threads_publish`, { creation_id })).id;
   }
 
+  /** 圖片貼文（例如串文第 2 則的迷因圖）：image_url 要是公開網址 */
+  async publishImage(text, imageUrl, replyTo, { topic } = {}) {
+    const params = { media_type: "IMAGE", image_url: imageUrl, text, ...(replyTo && { reply_to_id: replyTo }), ...topicParam(topic) };
+    const { id: creation_id } = await this.#req("POST", `${this.userId}/threads`, params);
+    for (let i = 0; i < 24; i++) {           // 最多等 2 分鐘
+      await sleep(5000);
+      const s = await this.#req("GET", creation_id, { fields: "status,error_message" });
+      if (s.status === "FINISHED") break;
+      if (s.status === "ERROR" || s.status === "EXPIRED") throw new Error(`Threads 圖片處理失敗：${s.error_message || s.status}`);
+      if (i === 23) throw new Error("Threads 圖片處理逾時");
+    }
+    return (await this.#req("POST", `${this.userId}/threads_publish`, { creation_id })).id;
+  }
+
   /** 某篇貼文底下的所有留言（含巢狀）。需要 threads_read_replies 權限 */
   async conversation(id) {
     const fields = "id,text,username,timestamp,is_reply_owned_by_me,replied_to";

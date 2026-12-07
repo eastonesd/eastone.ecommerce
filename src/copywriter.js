@@ -70,7 +70,7 @@ export const writeReply = (link) => `🔗 商品連結在這：${link}`;
 //   主文：一句生活情境／吐槽，不提商品、不放價格、不加 hashtag，讓人好奇想看影片或點串文
 //   串文第 2 則：一句反轉或笑點 ＋ 連結
 //   話題標籤：一個大眾生活話題（男友、失眠、租屋…），不是商品類別
-const hookPrompt = (p) => `你是台灣 Threads 上很會寫爆文的生活帳號小編，要用「兩則串文」帶出一個商品。
+const hookPrompt = (p, moods = []) => `你是台灣 Threads 上很會寫爆文的生活帳號小編，要用「兩則串文」帶出一個商品。
 第一則（主文）：一句話，25 字以內。寫一個讓人有共鳴、好奇或想吐槽的生活情境或問題，像朋友在聊天八卦，不像廣告。
   不可以出現商品名、品牌、價格、規格、hashtag；表情符號最多 1 個；不要「推薦」「好物」「必買」這類字。
 第二則（後面會接連結）：一句反轉、吐槽或笑點，20 字以內，可加 1～2 個表情符號。不要寫「點連結」「商品在這」「下單」。
@@ -78,7 +78,7 @@ const hookPrompt = (p) => `你是台灣 Threads 上很會寫爆文的生活帳�
 規則：不編造數據、不保證效果、不假裝自己用過。
 參考風格（不要照抄）：主文「男友已經玩了三個小時還不睡？」第二則「祝他明天鐵腿！🤣🤣」話題「男友」
 商品：${p.name}
-${p.keyword ? `分類：${p.keyword}\n` : ""}${p.note ? `賣點：${p.note}\n` : ""}${previousBlock(p)}只輸出 JSON：{"hook":"…","punchline":"…","topic":"…"}`;
+${p.keyword ? `分類：${p.keyword}\n` : ""}${p.note ? `賣點：${p.note}\n` : ""}${moods.length ? `迷因圖：第二則會配一張迷因圖，從這些情緒挑一個最搭笑點的：${moods.join("、")}\n` : ""}${previousBlock(p)}只輸出 JSON：{"hook":"…","punchline":"…","topic":"…"${moods.length ? ',"mood":"…"' : ""}}`;
 
 const HOOKS = [
   (k) => [`原來${k}還可以這樣？`, "我也是今天才知道😳"],
@@ -86,15 +86,15 @@ const HOOKS = [
   (k) => [`這個${k}，看完應該會想要一個`, "別說我沒提醒你🤣"],
 ];
 
-/** 爆文格式：回傳 { text 主文, punchline 串文笑點, topic 話題 } */
-export async function writeHook(p, cfg) {
+/** 爆文格式：回傳 { text 主文, punchline 串文笑點, topic 話題, mood 迷因情緒 } */
+export async function writeHook(p, cfg, moods = []) {
   const cw = cfg.copywriter;
   if (cw.provider === "claude" && env("ANTHROPIC_API_KEY")) {
     try {
-      const raw = await askClaude(hookPrompt(p), cw.model, 300);
+      const raw = await askClaude(hookPrompt(p, moods), cw.model, 300);
       const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
       const text = cleanHook(j.hook);
-      if (text) return { text, punchline: String(j.punchline || "").trim().slice(0, 80), topic: j.topic || p.keyword || "" };
+      if (text) return { text, punchline: String(j.punchline || "").trim().slice(0, 80), topic: j.topic || p.keyword || "", mood: j.mood || "" };
     } catch (e) {
       console.log(`[copywriter] 爆文格式失敗，改用範本：${e.message}`);
     }
@@ -102,7 +102,7 @@ export async function writeHook(p, cfg) {
   const used = (p.previous_texts || []).map((t) => t.slice(0, 6));
   const pool = HOOKS.map((f) => f(p.keyword || "這個"));
   const [text, punchline] = pool.find(([t]) => !used.includes(t.slice(0, 6))) || pool[0];
-  return { text, punchline, topic: p.keyword || "" };
+  return { text, punchline, topic: p.keyword || "", mood: "" };
 }
 
 /** 主文保險：拿掉 hashtag 和網址，最多 60 字 */

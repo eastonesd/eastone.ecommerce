@@ -35,3 +35,22 @@ test("話題標籤：去掉 # 與不允許的字元，空的就不送", () => {
   assert.deepEqual(topicParam("A&B. C"), { topic_tag: "ABC" });
   assert.deepEqual(topicParam(""), {});
 });
+
+import { pickMeme, memeUrl, loadMemes } from "../src/memes.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+test("迷因圖庫：資料夾＝情緒，挑對應情緒、避開最近用過的", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "memes-"));
+  for (const [m, f] of [["幸災樂禍", "a.jpg"], ["幸災樂禍", "b.png"], ["崩潰", "c.jpg"], ["崩潰", "readme.txt"]]) {
+    fs.mkdirSync(path.join(dir, m), { recursive: true });
+    fs.writeFileSync(path.join(dir, m, f), "x");
+  }
+  const lib = loadMemes(dir);
+  assert.deepEqual(lib["崩潰"], ["崩潰/c.jpg"]);
+  assert.equal(pickMeme(lib, "幸災樂禍", ["幸災樂禍/a.jpg"]), "幸災樂禍/b.png");
+  assert.equal(pickMeme(lib, "不存在", ["幸災樂禍/a.jpg", "幸災樂禍/b.png"]), "崩潰/c.jpg");
+  assert.equal(pickMeme({}, "崩潰"), null);
+  assert.ok(memeUrl("幸災樂禍/b.png").endsWith("/memes/%E5%B9%B8%E7%81%BD%E6%A8%82%E7%A6%8D/b.png"));
+});

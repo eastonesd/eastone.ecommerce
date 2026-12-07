@@ -16,6 +16,7 @@ import { writePost, writeReply, writeHook, writeHookReply } from "./copywriter.j
 import { ShopeeApi, QueueSource, DemoSource } from "./shopee.js";
 import { Threads } from "./threads.js";
 import { replyToComments, patrol } from "./engage.js";
+import { loadMemes, pickMeme, memeUrl } from "./memes.js";
 
 const iso = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,11 +67,13 @@ export async function post(cfg, modes, source, threads) {
     const previous_texts = posts.filter((x) => x.item_id === p.item_id).map((x) => x.text).filter(Boolean);
     if (previous_texts.length) console.log(`[post] 舊品重推（第 ${previous_texts.length + 1} 次）：${p.name}`);
     // 預設走爆文格式（一句話主文＋串文笑點＋話題標籤）；config.yaml 的 posting.style: classic 可切回舊版
-    let text, reply, topic = null;
+    let text, reply, topic = null, meme = null;
     if ((cfg.posting.style || "hook") === "hook") {
-      const h = await writeHook({ ...p, previous_texts }, cfg);
+      const lib = loadMemes();
+      const h = await writeHook({ ...p, previous_texts }, cfg, Object.keys(lib));
       ({ text, topic } = h);
       reply = writeHookReply(h.punchline, link);
+      meme = pickMeme(lib, h.mood, posts.slice(-15).map((x) => x.meme).filter(Boolean));
     } else {
       text = await writePost({ ...p, previous_texts }, cfg);
       reply = writeReply(link);
@@ -78,7 +81,7 @@ export async function post(cfg, modes, source, threads) {
     const base = {
       sub_id, item_id: p.item_id, name: p.name, keyword: p.keyword, price: p.price,
       commission_rate: p.commission_rate, expected_commission: p.expected_commission,
-      score: p.score, short_link: link, text, reply, topic,
+      score: p.score, short_link: link, text, reply, topic, meme,
     };
 
     if (modes.threads === "draft") {
@@ -90,7 +93,7 @@ export async function post(cfg, modes, source, threads) {
       let post_id, reply_id = null;
       if (cfg.posting.link_in_reply) {
         post_id = await threads.publishText(text, null, { topic });
-        reply_id = await threads.publishText(reply, post_id);
+        reply_id = await publishReply(threads, reply, post_id, meme, base);
       } else post_id = await threads.publishText(`${text}\n${link}`, null, { topic });
       posts.push({
         ...base, post_id, reply_id, permalink: await threads.permalink(post_id),
@@ -104,6 +107,19 @@ export async function post(cfg, modes, source, threads) {
   }
   store.save("posts", posts);
   store.save("drafts", drafts.slice(-60));
+}
+
+/** 串文第 2 則：有迷因圖就配圖，圖片失敗就退回純文字，連結一定要發出去 */
+async function publishReply(threads, reply, post_id, meme, base) {
+  if (meme) {
+    try {
+      return await threads.publishImage(reply, memeUrl(meme), post_id);
+    } catch (e) {
+      console.log(`[post] 迷因圖 ${meme} 發不出去，改純文字：${e.message}`);
+      base.meme = null;
+    }
+  }
+  return threads.publishText(reply, post_id);
 }
 
 // ── 同步成效 ─────────────────────────────────────────
