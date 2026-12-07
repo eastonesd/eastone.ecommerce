@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { ROOT, env, loadConfig, loadQueue, detectModes } from "./config.js";
 import * as store from "./storage.js";
 import { pick, rank } from "./selector.js";
-import { writePost, writeReply } from "./copywriter.js";
+import { writePost, writeReply, writeHook, writeHookReply } from "./copywriter.js";
 import { ShopeeApi, QueueSource, DemoSource } from "./shopee.js";
 import { Threads } from "./threads.js";
 import { replyToComments, patrol } from "./engage.js";
@@ -65,12 +65,20 @@ export async function post(cfg, modes, source, threads) {
     // 舊品重推：把之前的文案交給文案模組，請它換角度
     const previous_texts = posts.filter((x) => x.item_id === p.item_id).map((x) => x.text).filter(Boolean);
     if (previous_texts.length) console.log(`[post] 舊品重推（第 ${previous_texts.length + 1} 次）：${p.name}`);
-    const text = await writePost({ ...p, previous_texts }, cfg);
-    const reply = writeReply(link);
+    // 預設走爆文格式（一句話主文＋串文笑點＋話題標籤）；config.yaml 的 posting.style: classic 可切回舊版
+    let text, reply, topic = null;
+    if ((cfg.posting.style || "hook") === "hook") {
+      const h = await writeHook({ ...p, previous_texts }, cfg);
+      ({ text, topic } = h);
+      reply = writeHookReply(h.punchline, link);
+    } else {
+      text = await writePost({ ...p, previous_texts }, cfg);
+      reply = writeReply(link);
+    }
     const base = {
       sub_id, item_id: p.item_id, name: p.name, keyword: p.keyword, price: p.price,
       commission_rate: p.commission_rate, expected_commission: p.expected_commission,
-      score: p.score, short_link: link, text,
+      score: p.score, short_link: link, text, reply, topic,
     };
 
     if (modes.threads === "draft") {
@@ -81,9 +89,9 @@ export async function post(cfg, modes, source, threads) {
     try {
       let post_id, reply_id = null;
       if (cfg.posting.link_in_reply) {
-        post_id = await threads.publishText(text);
+        post_id = await threads.publishText(text, null, { topic });
         reply_id = await threads.publishText(reply, post_id);
-      } else post_id = await threads.publishText(`${text}\n${link}`);
+      } else post_id = await threads.publishText(`${text}\n${link}`, null, { topic });
       posts.push({
         ...base, post_id, reply_id, permalink: await threads.permalink(post_id),
         posted_at: iso(), metrics: {}, orders: 0, commission: 0,

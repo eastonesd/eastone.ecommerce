@@ -41,13 +41,14 @@ if (flag === "--dry") { console.log("試跑：不發布\n" + pkg.text + "\n---\n
 
 const posts = store.load("posts");
 if (posts.some((p) => p.promo === pkg.slug)) throw new Error(`${pkg.slug} 已經發過了`);
-const post_id = await threads.publishVideo(pkg.text, video);
+const post_id = await threads.publishVideo(pkg.text, video, null, { topic: pkg.topic });
 await new Promise((r) => setTimeout(r, 3000));
 const reply_id = await threads.publishText(pkg.reply, post_id);
 const permalink = await threads.permalink(post_id);
 posts.push({
   sub_id: `promo-${pkg.slug}`, promo: pkg.slug, item_id: `promo-${pkg.slug}`, name: pkg.name, keyword: pkg.keyword || "帶貨片",
   price: pkg.price || 0, commission_rate: 0, expected_commission: 0, score: 0, short_link: pkg.link, text: pkg.text,
+  reply: pkg.reply, topic: pkg.topic || null,
   video: pkg.video_url, post_id, reply_id, permalink, posted_at: new Date().toISOString(), metrics: {}, orders: 0, commission: 0,
 });
 store.save("posts", posts);

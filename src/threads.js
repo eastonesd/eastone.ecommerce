@@ -7,6 +7,12 @@ const BASE = "https://graph.threads.net/v1.0";
 const METRICS = "views,likes,replies,reposts,quotes";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 話題標籤：每篇只能一個，1～50 字，不能有「.」和「&」 */
+export function topicParam(topic) {
+  const t = String(topic || "").replace(/^#/, "").replace(/[.&\s#]/g, "").slice(0, 50);
+  return t ? { topic_tag: t } : {};
+}
+
 export class Threads {
   // 一律用 "me"：Threads 的使用者 ID 有 17 位數，超過 JavaScript 數字精度，
   // 經過 JSON.parse 後尾數會被四捨五入，變成「不存在的物件」（Threads 400）。
@@ -24,16 +30,16 @@ export class Threads {
     return body;
   }
 
-  async publishText(text, replyTo) {
-    const params = { media_type: "TEXT", text, ...(replyTo && { reply_to_id: replyTo }) };
+  async publishText(text, replyTo, { topic } = {}) {
+    const params = { media_type: "TEXT", text, ...(replyTo && { reply_to_id: replyTo }), ...topicParam(topic) };
     const { id: creation_id } = await this.#req("POST", `${this.userId}/threads`, params);
     await sleep(3000); // 官方建議建立容器後稍等再發布
     return (await this.#req("POST", `${this.userId}/threads_publish`, { creation_id })).id;
   }
 
   /** 影片貼文：video_url 要是公開可下載的網址；影片要先在 Threads 處理完（FINISHED）才能發布 */
-  async publishVideo(text, videoUrl, replyTo) {
-    const params = { media_type: "VIDEO", video_url: videoUrl, text, ...(replyTo && { reply_to_id: replyTo }) };
+  async publishVideo(text, videoUrl, replyTo, { topic } = {}) {
+    const params = { media_type: "VIDEO", video_url: videoUrl, text, ...(replyTo && { reply_to_id: replyTo }), ...topicParam(topic) };
     const { id: creation_id } = await this.#req("POST", `${this.userId}/threads`, params);
     for (let i = 0; i < 60; i++) {           // 最多等 5 分鐘
       await sleep(5000);
