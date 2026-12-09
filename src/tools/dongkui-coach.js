@@ -8,23 +8,16 @@
  */
 import { Threads } from "../threads.js";
 import { askClaude } from "../copywriter.js";
+import { relay } from "../relay.js";
+import { checkCompliance, describe } from "../compliance.js";
 
 const MODE = process.env.MODE || "scout";
 const MODEL = "claude-sonnet-5-5";
-const RELAY = "https://kocyedkngpxckixtudku.supabase.co/functions/v1/gh-relay";
 const KEYWORDS = ["理賠", "住院", "醫療險", "實支實付", "保險推薦", "車禍", "強制險", "癌症險", "意外險", "長照", "保單健檢", "保費"];
 
 const th = new Threads(process.env.DONGKUI_THREADS_TOKEN);
 const me = await th.username();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function relay(text) {
-  const { ACTIONS_ID_TOKEN_REQUEST_URL: u, ACTIONS_ID_TOKEN_REQUEST_TOKEN: t } = process.env;
-  if (!u || !t) { console.log(text); return; }
-  const { value } = await (await fetch(`${u}&audience=eastone-relay`, { headers: { Authorization: `Bearer ${t}` } })).json();
-  const r = await fetch(RELAY, { method: "POST", headers: { Authorization: `Bearer ${value}`, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-  console.log("relay", r.status, await r.text());
-}
 
 const draftPrompt = (p) => `你是台灣保險經紀人「東逵」（帳號 @${me}），在 Threads 經營「理賠真實故事、家庭財務、保單實用知識」。
 現在要在別人的串文底下留一則回覆。目標：提供真正有用的實戰經驗，讓路人願意停下來看、點進主頁。
@@ -72,12 +65,15 @@ async function scout() {
     try {
       const d = await askClaude(draftPrompt(p), MODEL, 400);
       if (!d || /^\s*SKIP\b/i.test(d)) continue;
-      picks.push({ ...p, draft: d.replace(/^["「]|["」]$/g, "") });
+      const draft = d.replace(/^["「]|["」]$/g, "");
+      const cc = checkCompliance(draft);
+      if (!cc.ok) { console.log(`[compliance] 草稿踩線，丟掉：${describe(cc)}`); continue; }
+      picks.push({ ...p, draft, warn: describe(cc) });
     } catch (e) { console.log(`[draft] ${e.message}`); }
   }
   if (!picks.length) return relay("🧭 **dongkui.c 今日回覆候選**\n找到的串文都不適合回（廣告、離題或敏感話題），今天休息。");
   const blocks = picks.map((p, i) =>
-    `**${i + 1}. @${p.username}**（關鍵字：${p.kw}）\n> ${(p.text || "").replace(/\s+/g, " ").slice(0, 120)}…\n${p.permalink}\n✏️ 草稿：\n${p.draft}`);
+    `**${i + 1}. @${p.username}**（關鍵字：${p.kw}）\n> ${(p.text || "").replace(/\s+/g, " ").slice(0, 120)}…\n${p.permalink}\n✏️ 草稿：\n${p.draft}${p.warn ? `\n🛡️ 合規提醒：\n${p.warn}` : ""}`);
   await relay(`🧭 **dongkui.c 今日回覆候選**（${picks.length} 篇）\n挑 3 篇以上，用自己的話改一改再去回，別整段照貼。\n\n${blocks.join("\n\n")}`);
 }
 

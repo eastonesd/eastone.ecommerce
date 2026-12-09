@@ -3,10 +3,13 @@
  * - 只發「到點後 6 小時內」的貼文，避免排程停擺後一次補發一堆
  * - 發過的記在 content/dongkui/posted.json（貼文 ID、網址），不會重發
  * - 每 7 天延長一次 token（長效 token 60 天到期），新 token 寫進 .new-token 由 workflow 存回 Secrets
+ * - 發文前先過合規檢查（src/compliance.js）：踩線（⛔）的不發、私訊主人；灰色地帶（⚠️）照發但私訊提醒（115/12/10）
  * 權杖：DONGKUI_THREADS_TOKEN（與蝦皮機器人的 THREADS_ACCESS_TOKEN 分開）
  */
 import fs from "node:fs";
 import { Threads } from "../threads.js";
+import { checkCompliance, describe } from "../compliance.js";
+import { relay } from "../relay.js";
 
 const DIR = "content/dongkui";
 const queue = JSON.parse(fs.readFileSync(`${DIR}/queue.json`, "utf8"));
@@ -21,6 +24,13 @@ const due = queue.filter((p) => !posted[p.id] && Date.parse(p.at) <= now && now 
 console.log(`排程 ${queue.length} 篇，這次要發 ${due.length} 篇`);
 for (const p of due) {
   if (p.text.length > 500) { console.error(`✗ ${p.id} 超過 500 字（${p.text.length}），略過`); continue; }
+  const cc = checkCompliance(p.text);
+  if (!cc.ok) {
+    console.error(`✗ ${p.id} 合規檢查沒過，不發`);
+    await relay(`🛡️ **dongkui.c 貼文被攔下**：${p.id}\n這篇有踩線字眼，我先不發。改好之後跟亞瑟說一聲。\n${describe(cc)}`);
+    continue;
+  }
+  if (cc.warns.length) await relay(`🛡️ **dongkui.c 合規提醒**：${p.id} 照常發出，但有灰色地帶：\n${describe(cc)}`);
   const id = await th.publishText(p.text);
   posted[p.id] = { id, at: new Date().toISOString(), url: await th.permalink(id) };
   console.log(`✓ ${p.id} 已發：${posted[p.id].url}`);
